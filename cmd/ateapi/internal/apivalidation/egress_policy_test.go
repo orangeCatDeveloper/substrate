@@ -717,9 +717,42 @@ func TestValidateEgressPolicyRules(t *testing.T) {
 			p.Rules[0].Http.Hostnames[0] = "*.example.com"
 		},
 	}, {
-		name: "star pattern",
+		name: "star pattern without effects",
 		mutate: func(p *ateapi.EgressPolicy) {
 			p.Rules[0].Http.Hostnames[0] = "*"
+			withoutEffects(p)
+		},
+	}, {
+		name: "star pattern with effects",
+		mutate: func(p *ateapi.EgressPolicy) {
+			p.Rules[0].Http.Hostnames[0] = "*"
+		},
+		want: field.ErrorList{field.Invalid(pattern, nil, "")},
+	}, {
+		// The public suffix list has "*.kawasaki.jp" and "!city.kawasaki.jp":
+		// every name under kawasaki.jp is a public suffix except city.
+		name: "public suffix wildcards with effects",
+		mutate: func(p *ateapi.EgressPolicy) {
+			p.Rules[0].Http.Hostnames = []string{"github.io", "*.github.io", "*.com", "*.internal", "*.googleapis.com", "*.kawasaki.jp", "*.city.kawasaki.jp"}
+		},
+		want: field.ErrorList{
+			field.Invalid(httpRule.Child("hostnames").Index(1), nil, ""),
+			field.Invalid(httpRule.Child("hostnames").Index(2), nil, ""),
+			field.Invalid(httpRule.Child("hostnames").Index(3), nil, ""),
+			field.Invalid(httpRule.Child("hostnames").Index(4), nil, ""),
+			field.Invalid(httpRule.Child("hostnames").Index(5), nil, ""),
+		},
+	}, {
+		name: "https public suffix wildcard with effects",
+		mutate: func(p *ateapi.EgressPolicy) {
+			p.Rules[0] = tokenExchangeRule(p.Rules[0].Http.Effects.ReplaceHeaders[0])
+			p.Rules[0].Https.Hostnames[0] = "*.github.io"
+		},
+		want: field.ErrorList{field.Invalid(rule.Child("https", "hostnames").Index(0), nil, "")},
+	}, {
+		name: "public suffix wildcard in a rule without effects",
+		mutate: func(p *ateapi.EgressPolicy) {
+			p.Rules = append(p.Rules, httpsRule(nil, "*.github.io"), passthroughRule(portNumbers(443), "*"))
 		},
 	}, {
 		name: "invalid wildcard",

@@ -23,6 +23,7 @@ import (
 	"go.ate.dev/substrate/api/ateapi/v1"
 	"go.ate.dev/substrate/internal/egresspolicy"
 	"go.ate.dev/substrate/internal/preview"
+	"golang.org/x/net/publicsuffix"
 	"k8s.io/apimachinery/pkg/api/operation"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -168,6 +169,40 @@ func ValidateCustom_HttpsRule_Hostnames(_ context.Context, _ operation.Operation
 
 func ValidateCustom_TlsPassthroughRule_Hostnames(_ context.Context, _ operation.Operation, p *field.Path, patterns, _ []string) field.ErrorList {
 	return validateHostnamePatterns(patterns, p)
+}
+
+func ValidateCustom_HttpRule(_ context.Context, _ operation.Operation, p *field.Path, rule, _ *ateapi.HttpRule) field.ErrorList {
+	return validateReplaceHeadersHostnames(rule.GetHostnames(), rule.GetEffects(), p.Child("hostnames"))
+}
+
+func ValidateCustom_HttpsRule(_ context.Context, _ operation.Operation, p *field.Path, rule, _ *ateapi.HttpsRule) field.ErrorList {
+	return validateReplaceHeadersHostnames(rule.GetHostnames(), rule.GetEffects(), p.Child("hostnames"))
+}
+
+// validateReplaceHeadersHostnames rejects "*" and a wildcard over a public
+// suffix, such as "*.github.io", in a rule that replaces headers.
+func validateReplaceHeadersHostnames(patterns []string, effects *ateapi.HttpRuleEffects, p *field.Path) field.ErrorList {
+	if len(effects.GetReplaceHeaders()) == 0 {
+		return nil
+	}
+	var errs field.ErrorList
+	for i, raw := range patterns {
+		if _, err := egresspolicy.ParseHostnamePattern(raw); err != nil {
+			continue // handled by the format check
+		}
+		if suffix, wildcard := strings.CutPrefix(raw, "*."); wildcard {
+			// "_" is not a hostname label, so it only matches a wildcard entry
+			// of the list. The result is shorter than suffix when the names
+			// the pattern matches are below a registrable domain.
+			if publicSuffix, _ := publicsuffix.PublicSuffix("_." + suffix); len(publicSuffix) < len(suffix) {
+				continue
+			}
+		} else if raw != "*" {
+			continue
+		}
+		errs = append(errs, field.Invalid(p.Index(i), raw, `must not be "*" or a wildcard over a public suffix in a rule with replace_headers; use exact hostnames`))
+	}
+	return errs
 }
 
 func ValidateCustom_HttpRuleEffects(_ context.Context, _ operation.Operation, p *field.Path, effects, _ *ateapi.HttpRuleEffects) field.ErrorList {

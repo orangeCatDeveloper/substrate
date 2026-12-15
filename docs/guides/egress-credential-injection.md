@@ -124,6 +124,13 @@ cluster admin grants its atespace access to the `ns1` namespace.
   ([Actor JWTs](#actor-jwts)), and `tokenExchange`
   ([Token exchange](#token-exchange)).
 
+A rule with `replaceHeaders` is rejected when a hostname is `*` or a wildcard
+over a public suffix, such as `*.github.io`. This includes
+`*.googleapis.com` and single-label suffixes such as `*.internal`; name the
+hostnames, or use a wildcard under a domain you control, such as
+`*.example.com`. A policy stored before this check keeps working, and its next
+update has to fix the rule.
+
 ### Credential URIs
 
 A credential URI has the form

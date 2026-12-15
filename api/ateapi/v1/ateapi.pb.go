@@ -1613,6 +1613,8 @@ func (x *EgressRule) GetTlsPassthrough() *TlsPassthroughRule {
 // HttpRule allows cleartext HTTP and is evaluated per request on the request
 // authority (Host or :authority) and port. The gateway resolves the name and
 // dials it.
+//
+// +k8s:customValidation # hostnames of a rule with replace_headers
 type HttpRule struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Hostname patterns: a DNS name, or a DNS name with "*" as its leftmost
@@ -1714,6 +1716,8 @@ func (x *HttpRule) GetEffects() *HttpRuleEffects {
 //
 // Interception is for HTTP. A connection that sends no SNI does not match,
 // and a non-HTTP protocol inside an intercepted connection fails.
+//
+// +k8s:customValidation # hostnames of a rule with replace_headers
 type HttpsRule struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Server names matched against the SNI, in the pattern syntax of
@@ -2218,6 +2222,16 @@ type HttpRuleEffects struct {
 	// can modify the request. Deployments may encrypt traffic outside the
 	// gateway; policy authors must account for any unprotected segments
 	// between credential injection and the intended destination.
+	//
+	// A request to any hostname the rule matches can get the credential. A
+	// rule that replaces headers is rejected when a hostname pattern is `*` or
+	// a wildcard over a public suffix, such as `*.github.io` or `*.com`.
+	//
+	// Public suffixes are the entries of the
+	// [Public Suffix List](https://publicsuffix.org) built into the API server.
+	// They include private domains such as `googleapis.com`. A single-label
+	// name such as `internal` also counts as one. A wildcard that is accepted
+	// can still cover hostnames of more than one owner.
 	//
 	// +k8s:optional
 	// +k8s:maxItems=16
