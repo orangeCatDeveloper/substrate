@@ -235,6 +235,12 @@ func (h *Hasher) AssignedToThisReplica(ctx context.Context, item string) bool {
 			leaseDuration = time.Duration(*lease.Spec.LeaseDurationSeconds) * time.Second
 		}
 
+		// renewTime is optional in the Lease API; a Lease without one has never
+		// been renewed, so its replica is not live.
+		if lease.Spec.RenewTime == nil {
+			continue
+		}
+
 		// If the replica hasn't checked in by the deadline, consider it dead.
 		deadline := lease.Spec.RenewTime.Time.Add(leaseDuration)
 		if now.After(deadline) {
